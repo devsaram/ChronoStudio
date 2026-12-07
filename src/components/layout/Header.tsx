@@ -19,11 +19,13 @@ import {
   Upload,
 } from 'lucide-react';
 import { useActiveProject, useTimelineStore } from '../../store/useTimelineStore';
-import { Project, WorkspaceMode } from '../../types/timeline';
+import { WorkspaceMode } from '../../types/timeline';
 import {
+  CHRONOSTUDIO_FILE_EXTENSION,
   exportProjectAsJson,
   exportTimelineAsPdf,
   exportTimelineAsPng,
+  parseChronoStudioProjectFile,
 } from '../../utils/exportTimeline';
 
 interface HeaderProps {
@@ -109,24 +111,17 @@ export const Header: React.FC<HeaderProps> = ({ timelineExportRef }) => {
     }
   };
 
-  const handleImportFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      try {
-        const parsed = JSON.parse(String(reader.result)) as Project;
-        if (!parsed.title || !Array.isArray(parsed.tracks) || !Array.isArray(parsed.events)) {
-          throw new Error('올바른 Chrono Studio 프로젝트 파일이 아닙니다.');
-        }
-        importProjectJson(parsed);
-        setProjectMenuOpen(false);
-      } catch (err) {
-        alert(err instanceof Error ? err.message : 'JSON 파일을 불러오지 못했습니다.');
-      }
-    };
-    reader.readAsText(file);
     e.target.value = '';
+    if (!file) return;
+    try {
+      const parsed = await parseChronoStudioProjectFile(file);
+      importProjectJson(parsed);
+      setProjectMenuOpen(false);
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'JSON 파일을 불러오지 못했습니다.');
+    }
   };
 
   return (
@@ -295,7 +290,7 @@ export const Header: React.FC<HeaderProps> = ({ timelineExportRef }) => {
           <input
             ref={fileInputRef}
             type="file"
-            accept="application/json,.json"
+            accept={`${CHRONOSTUDIO_FILE_EXTENSION},.json,application/json`}
             className="hidden"
             onChange={handleImportFile}
           />

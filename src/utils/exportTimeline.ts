@@ -408,6 +408,8 @@ export async function exportTimelineAsPdf(
   pdf.save(`${project.title.replace(/[^\w가-힣-]+/g, '_')}.pdf`);
 }
 
+export const CHRONOSTUDIO_FILE_EXTENSION = '.chronostudio.json';
+
 export function exportProjectAsJson(project: Project): void {
   const blob = new Blob([JSON.stringify(project, null, 2)], {
     type: 'application/json;charset=utf-8',
@@ -415,7 +417,80 @@ export function exportProjectAsJson(project: Project): void {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = `${project.title.replace(/[^\w가-힣-]+/g, '_')}.json`;
+  link.download = `${project.title.replace(/[^\w가-힣-]+/g, '_')}${CHRONOSTUDIO_FILE_EXTENSION}`;
   link.click();
   URL.revokeObjectURL(url);
+}
+
+function isValidProjectData(value: unknown): value is Project {
+  if (!value || typeof value !== 'object') return false;
+  const candidate = value as Record<string, unknown>;
+
+  if (typeof candidate.title !== 'string' || !candidate.title.trim()) return false;
+  if (!Array.isArray(candidate.tracks) || !Array.isArray(candidate.events)) return false;
+
+  const validTracks = candidate.tracks.every((track) => {
+    if (!track || typeof track !== 'object') return false;
+    const t = track as Record<string, unknown>;
+    if (typeof t.id !== 'string' || typeof t.name !== 'string') return false;
+    if (!t.color || typeof t.color !== 'object') return false;
+    const color = t.color as Record<string, unknown>;
+    return (
+      typeof color.accent === 'string' &&
+      typeof color.pastel === 'string' &&
+      typeof color.darkPastel === 'string'
+    );
+  });
+  if (!validTracks) return false;
+
+  const validEvents = candidate.events.every((ev) => {
+    if (!ev || typeof ev !== 'object') return false;
+    const e = ev as Record<string, unknown>;
+    return (
+      typeof e.id === 'string' &&
+      typeof e.trackId === 'string' &&
+      typeof e.title === 'string' &&
+      typeof e.startYear === 'number' &&
+      Number.isFinite(e.startYear)
+    );
+  });
+  if (!validEvents) return false;
+
+  if (candidate.relations !== undefined) {
+    if (!Array.isArray(candidate.relations)) return false;
+    const validRelations = candidate.relations.every((rel) => {
+      if (!rel || typeof rel !== 'object') return false;
+      const r = rel as Record<string, unknown>;
+      return (
+        typeof r.id === 'string' &&
+        typeof r.fromEventId === 'string' &&
+        typeof r.toEventId === 'string'
+      );
+    });
+    if (!validRelations) return false;
+  }
+
+  return true;
+}
+
+export async function parseChronoStudioProjectFile(file: File): Promise<Project> {
+  if (!file.name.toLowerCase().endsWith(CHRONOSTUDIO_FILE_EXTENSION)) {
+    throw new Error(
+      `유효하지 않은 파일입니다. *${CHRONOSTUDIO_FILE_EXTENSION} 형식의 파일만 불러올 수 있습니다.`
+    );
+  }
+
+  let parsed: unknown;
+  try {
+    const text = await file.text();
+    parsed = JSON.parse(text);
+  } catch {
+    throw new Error('JSON 파일 형식이 올바르지 않습니다.');
+  }
+
+  if (!isValidProjectData(parsed)) {
+    throw new Error('유효하지 않은 Chrono Studio 프로젝트 파일입니다.');
+  }
+
+  return parsed;
 }

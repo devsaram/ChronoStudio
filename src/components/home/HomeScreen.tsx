@@ -15,7 +15,10 @@ import {
   Upload,
 } from 'lucide-react';
 import { useTimelineStore } from '../../store/useTimelineStore';
-import { Project } from '../../types/timeline';
+import {
+  CHRONOSTUDIO_FILE_EXTENSION,
+  parseChronoStudioProjectFile,
+} from '../../utils/exportTimeline';
 
 const FEATURE_CARDS = [
   {
@@ -83,23 +86,16 @@ export const HomeScreen: React.FC = () => {
     [projects]
   );
 
-  const handleImportFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      try {
-        const parsed = JSON.parse(String(reader.result)) as Project;
-        if (!parsed.title || !Array.isArray(parsed.tracks) || !Array.isArray(parsed.events)) {
-          throw new Error('올바른 Chrono Studio 프로젝트 파일이 아닙니다.');
-        }
-        importProjectJson(parsed);
-      } catch (err) {
-        alert(err instanceof Error ? err.message : 'JSON 파일을 불러오지 못했습니다.');
-      }
-    };
-    reader.readAsText(file);
     e.target.value = '';
+    if (!file) return;
+    try {
+      const parsed = await parseChronoStudioProjectFile(file);
+      importProjectJson(parsed);
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'JSON 파일을 불러오지 못했습니다.');
+    }
   };
 
   return (
@@ -145,7 +141,7 @@ export const HomeScreen: React.FC = () => {
 
           <p className="text-sm md:text-base text-slate-600 dark:text-slate-400 leading-relaxed">
             국가·지역별 다중 트랙으로 동시대 사건을 정리하고, 지도 연동과 암기·퀴즈 복습까지
-            브라우저에서 바로 시작하세요. 작업한 내용은 현재 브라우저의 LocalStorage에 자동
+            브라우저에서 바로 시작하세요. 작업한 내용은 현재 브라우저에 자동
             저장됩니다.
           </p>
 
@@ -178,7 +174,7 @@ export const HomeScreen: React.FC = () => {
             <input
               ref={fileInputRef}
               type="file"
-              accept="application/json,.json"
+              accept={`${CHRONOSTUDIO_FILE_EXTENSION},.json,application/json`}
               className="hidden"
               onChange={handleImportFile}
             />
